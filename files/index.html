@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WC Hub Weather AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --sky-deep: #0a0f1e;
+      --sky-mid: #0d1b3e;
+      --sky-light: #132454;
+      --horizon: #1a3a6e;
+      --cloud: #c8daf5;
+      --rain: #5b9bd5;
+      --ice: #a8d4f5;
+      --sun: #f5c842;
+      --alert: #e85d26;
+      --text: #e8f0fc;
+      --text-muted: #7a9cc4;
+      --glass: rgba(255,255,255,0.04);
+      --glass-border: rgba(255,255,255,0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--sky-deep);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* animated sky background */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% -10%, rgba(26,58,110,0.7) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 110%, rgba(91,155,213,0.15) 0%, transparent 60%),
+        linear-gradient(180deg, #0a0f1e 0%, #0d1b3e 50%, #0a1628 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* star field */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        radial-gradient(1px 1px at 15% 12%, rgba(200,218,245,0.6) 0%, transparent 100%),
+        radial-gradient(1px 1px at 45% 8%, rgba(200,218,245,0.4) 0%, transparent 100%),
+        radial-gradient(1px 1px at 72% 18%, rgba(200,218,245,0.5) 0%, transparent 100%),
+        radial-gradient(1px 1px at 88% 5%, rgba(200,218,245,0.3) 0%, transparent 100%),
+        radial-gradient(1px 1px at 32% 22%, rgba(200,218,245,0.4) 0%, transparent 100%),
+        radial-gradient(1px 1px at 60% 14%, rgba(200,218,245,0.5) 0%, transparent 100%),
+        radial-gradient(2px 2px at 25% 6%, rgba(200,218,245,0.7) 0%, transparent 100%),
+        radial-gradient(1px 1px at 92% 28%, rgba(200,218,245,0.3) 0%, transparent 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-width: 900px;
+      margin: 0 auto;
+      width: 100%;
+      padding: 0 16px;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 0 16px;
+      border-bottom: 1px solid var(--glass-border);
+      flex-shrink: 0;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-icon {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, var(--rain), var(--ice));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 0 20px rgba(91,155,213,0.4);
+    }
+
+    .logo-text {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: -0.02em;
+    }
+
+    .logo-text span {
+      color: var(--rain);
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .city-input {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.78rem;
+      padding: 7px 12px;
+      width: 160px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .city-input:focus { border-color: var(--rain); }
+    .city-input::placeholder { color: var(--text-muted); }
+
+    .btn-report {
+      background: linear-gradient(135deg, var(--rain), #3a7abf);
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-family: 'Syne', sans-serif;
+      font-weight: 600;
+      font-size: 0.78rem;
+      padding: 7px 14px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      white-space: nowrap;
+    }
+
+    .btn-report:hover { opacity: 0.85; }
+    .btn-report:active { transform: scale(0.97); }
+
+    /* ── REPORT CARD ── */
+    #report-card {
+      display: none;
+      margin: 14px 0 0;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      animation: slideIn 0.3s ease;
+      flex-shrink: 0;
+    }
+
+    #report-card.visible { display: block; }
+
+    .report-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .report-city {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 1.1rem;
+    }
+
+    .report-temp {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 2rem;
+      color: var(--ice);
+      line-height: 1;
+    }
+
+    .report-meta {
+      display: flex;
+      gap: 16px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .report-meta span { display: flex; align-items: center; gap: 4px; }
+
+    .report-summary {
+      font-size: 0.8rem;
+      line-height: 1.65;
+      color: var(--cloud);
+      border-top: 1px solid var(--glass-border);
+      padding-top: 10px;
+    }
+
+    /* ── MESSAGES ── */
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--horizon) transparent;
+    }
+
+    .msg {
+      display: flex;
+      gap: 10px;
+      animation: slideIn 0.25s ease;
+    }
+
+    .msg.user { flex-direction: row-reverse; }
+
+    .avatar {
+      width: 32px; height: 32px;
+      border-radius: 9px;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px;
+    }
+
+    .msg.ai .avatar {
+      background: linear-gradient(135deg, var(--sky-light), var(--horizon));
+      border: 1px solid var(--glass-border);
+    }
+
+    .msg.user .avatar {
+      background: linear-gradient(135deg, #1e3a5f, #2a4f82);
+      border: 1px solid var(--glass-border);
+    }
+
+    .bubble {
+      max-width: 75%;
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 0.83rem;
+      line-height: 1.65;
+    }
+
+    .msg.ai .bubble {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      color: var(--cloud);
+      border-top-left-radius: 4px;
+    }
+
+    .msg.user .bubble {
+      background: linear-gradient(135deg, var(--horizon), #1d3a6a);
+      border: 1px solid rgba(91,155,213,0.2);
+      color: var(--text);
+      border-top-right-radius: 4px;
+    }
+
+    .typing-indicator {
+      display: flex; gap: 4px; align-items: center; padding: 4px 0;
+    }
+
+    .typing-indicator span {
+      width: 6px; height: 6px;
+      background: var(--rain);
+      border-radius: 50%;
+      animation: bounce 1.2s infinite;
+    }
+
+    .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.5; }
+      40% { transform: translateY(-6px); opacity: 1; }
+    }
+
+    /* ── INPUT ── */
+    .input-row {
+      display: flex;
+      gap: 10px;
+      padding: 14px 0 20px;
+      border-top: 1px solid var(--glass-border);
+      flex-shrink: 0;
+    }
+
+    #chat-input {
+      flex: 1;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 12px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.85rem;
+      padding: 12px 16px;
+      outline: none;
+      resize: none;
+      transition: border-color 0.2s;
+      line-height: 1.5;
+      min-height: 48px;
+      max-height: 120px;
+    }
+
+    #chat-input:focus { border-color: var(--rain); }
+    #chat-input::placeholder { color: var(--text-muted); }
+
+    .btn-send {
+      background: linear-gradient(135deg, var(--rain), #3a7abf);
+      border: none;
+      border-radius: 12px;
+      color: white;
+      width: 48px; height: 48px;
+      cursor: pointer;
+      font-size: 18px;
+      transition: opacity 0.2s, transform 0.1s;
+      flex-shrink: 0;
+    }
+
+    .btn-send:hover { opacity: 0.85; }
+    .btn-send:active { transform: scale(0.95); }
+    .btn-send:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #2ecc71;
+      box-shadow: 0 0 6px rgba(46,204,113,0.6);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="logo">
+        <div class="logo-icon">🌦</div>
+        <div class="logo-text">WC Hub <span>Weather AI</span></div>
+      </div>
+      <div class="header-right">
+        <div class="status-dot" title="Online"></div>
+        <input class="city-input" id="city-input" placeholder="City name…" value="New York" />
+        <button class="btn-report" onclick="fetchReport()">⚡ Report</button>
+      </div>
+    </header>
+
+    <div id="report-card">
+      <div class="report-header">
+        <div>
+          <div class="report-city" id="rc-city">—</div>
+          <div style="font-size:0.75rem; color:var(--text-muted)" id="rc-condition">—</div>
+        </div>
+        <div class="report-temp" id="rc-temp">—</div>
+      </div>
+      <div class="report-meta">
+        <span>💧 <span id="rc-humidity">—</span>% humidity</span>
+        <span>💨 <span id="rc-wind">—</span> mph</span>
+        <span>🌡 Feels <span id="rc-feels">—</span>°F</span>
+      </div>
+      <div class="report-summary" id="rc-summary">Generating summary…</div>
+    </div>
+
+    <div id="messages">
+      <div class="msg ai">
+        <div class="avatar">🌦</div>
+        <div class="bubble">Hey! I'm the WC Hub Weather AI. Ask me anything — current conditions, forecasts, storm systems, or weather science. You can also hit <strong>⚡ Report</strong> to pull a full AI briefing for any city.</div>
+      </div>
+    </div>
+
+    <div class="input-row">
+      <textarea id="chat-input" placeholder="Ask about weather…" rows="1"></textarea>
+      <button class="btn-send" id="send-btn" onclick="sendMessage()">↑</button>
+    </div>
+  </div>
+
+  <script>
+    const messagesEl = document.getElementById('messages');
+    const inputEl = document.getElementById('chat-input');
+    const sendBtn = document.getElementById('send-btn');
+    let history = [];
+
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+
+    inputEl.addEventListener('input', () => {
+      inputEl.style.height = 'auto';
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + 'px';
+    });
+
+    function addMessage(role, text) {
+      const div = document.createElement('div');
+      div.className = `msg ${role === 'user' ? 'user' : 'ai'}`;
+      div.innerHTML = `
+        <div class="avatar">${role === 'user' ? '👤' : '🌦'}</div>
+        <div class="bubble">${text.replace(/\n/g, '<br/>')}</div>`;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div;
+    }
+
+    function addTyping() {
+      const div = document.createElement('div');
+      div.className = 'msg ai';
+      div.id = 'typing';
+      div.innerHTML = `<div class="avatar">🌦</div><div class="bubble"><div class="typing-indicator"><span></span><span></span><span></span></div></div>`;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      inputEl.value = '';
+      inputEl.style.height = 'auto';
+      sendBtn.disabled = true;
+
+      history.push({ role: 'user', content: text });
+      addMessage('user', text);
+      addTyping();
+
+      const city = document.getElementById('city-input').value.trim() || 'New York';
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: history, city }),
+        });
+        const data = await res.json();
+        document.getElementById('typing')?.remove();
+        const reply = data.reply || data.error || 'Something went wrong.';
+        history.push({ role: 'assistant', content: reply });
+        addMessage('ai', reply);
+      } catch (e) {
+        document.getElementById('typing')?.remove();
+        addMessage('ai', 'Network error — please try again.');
+      }
+
+      sendBtn.disabled = false;
+      inputEl.focus();
+    }
+
+    async function fetchReport() {
+      const city = document.getElementById('city-input').value.trim() || 'New York';
+      const card = document.getElementById('report-card');
+      card.classList.add('visible');
+      document.getElementById('rc-summary').textContent = 'Generating AI briefing…';
+      document.getElementById('rc-city').textContent = '…';
+      document.getElementById('rc-temp').textContent = '…';
+
+      try {
+        const res = await fetch(`/api/report?city=${encodeURIComponent(city)}`);
+        const d = await res.json();
+        if (d.error) { document.getElementById('rc-summary').textContent = d.error; return; }
+        document.getElementById('rc-city').textContent = `${d.city}, ${d.country}`;
+        document.getElementById('rc-condition').textContent = d.condition;
+        document.getElementById('rc-temp').textContent = `${d.temp}°F`;
+        document.getElementById('rc-humidity').textContent = d.humidity;
+        document.getElementById('rc-wind').textContent = d.wind;
+        document.getElementById('rc-feels').textContent = d.feels_like;
+        document.getElementById('rc-summary').textContent = d.summary;
+      } catch (e) {
+        document.getElementById('rc-summary').textContent = 'Failed to load report.';
+      }
+    }
+  </script>
+</body>
+</html>
